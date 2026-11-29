@@ -8,8 +8,8 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 build/
-storage/
-backend/storage/
+/storage/
+/backend/storage/
 node_modules/
 .next/
 frontend/public/maplibre/
