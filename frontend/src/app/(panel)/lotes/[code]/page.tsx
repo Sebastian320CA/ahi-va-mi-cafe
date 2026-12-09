@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { use } from "react";
-import { Badge, ErrorBox, Loading, PageHeader, Section, Stat, toneFor } from "@/components/ui";
+import { IconChevronRight } from "@/components/icons";
+import { Badge, Route, ButtonLink, Card, Disclosure, ErrorBox, FinePrint, linkCls, List, ListRow, Loading, PageHeader, Section, Stat, toneFor } from "@/components/ui";
 import { documentUrl } from "@/services/api";
 import { ALERT_STATUS, EVENT_LABEL, kg, pct, SHIPMENT_STATUS, STATE_LABEL, when } from "@/services/format";
 import { useApi } from "@/services/useApi";
@@ -14,93 +15,73 @@ export default function LotDetailPage({ params }: { params: Promise<{ code: stri
   if (error) return <ErrorBox message={error} />;
   if (!data) return <Loading />;
   const totalOrigin = data.composition.reduce((s, c) => s + Number(c.contributed_kg), 0);
+  const loc = data.last_confirmed_location;
+
   return (
     <>
       <PageHeader
+        back={{ href: "/lotes", label: "Lotes" }}
         title={`Lote ${data.lot.code}`}
         subtitle={data.note}
-        actions={
-          <Link href={`/expediente?lote=${data.family[0]?.code ?? data.lot.code}`} className="text-sm text-forest underline">
-            Ver expediente
-          </Link>
-        }
+        actions={<ButtonLink href={`/expediente?lote=${data.family[0]?.code ?? data.lot.code}`}>Ver expediente</ButtonLink>}
       />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Estado del café" value={STATE_LABEL[data.lot.coffee_state] ?? data.lot.coffee_state} />
-        <Stat label="Peso inicial" value={kg(data.lot.initial_weight_kg)} />
-        <Stat label="Peso actual" value={kg(data.lot.current_weight_kg)} />
-        <Stat
-          label="Última ubicación confirmada"
-          value={data.last_confirmed_location?.location ?? "-"}
-          hint={data.last_confirmed_location ? `${EVENT_LABEL[data.last_confirmed_location.event]} - ${when(data.last_confirmed_location.occurred_at)}` : undefined}
-        />
-      </div>
 
-      <Section title="Genealogía del lote">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {data.family.map((l, i) => (
-            <span key={l.id} className="flex items-center gap-2">
-              {i > 0 ? <span className="text-ink/50">transformado en</span> : null}
-              <Link href={`/lotes/${l.code}`} className="rounded-sm border border-line bg-sand px-2 py-1 font-medium text-forest">
-                {l.code} - {STATE_LABEL[l.coffee_state]} - {kg(l.initial_weight_kg)}
-              </Link>
-            </span>
-          ))}
+      {data.alerts.some((a) => a.status !== "resolved") ? (
+        <Link href={`/alertas?id=${data.alerts.find((a) => a.status !== "resolved")?.id}`} className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-risk/10 px-4 py-3 text-sm text-risk">
+          <span>Este lote tiene alertas sin resolver.</span>
+          <span className="font-medium">Revisar</span>
+        </Link>
+      ) : null}
+
+      <Card className="mb-6">
+        <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+          <Stat label="Dónde está" value={loc?.location ?? "-"} hint={loc ? `${EVENT_LABEL[loc.event] ?? loc.event} · ${when(loc.occurred_at)}` : undefined} />
+          <Stat label="Peso actual" value={kg(data.lot.current_weight_kg)} hint={`Inicial ${kg(data.lot.initial_weight_kg)}`} />
+          <Stat label="Estado del café" value={STATE_LABEL[data.lot.coffee_state] ?? data.lot.coffee_state} />
+          <Stat label="Fincas de origen" value={data.lot.farms} />
         </div>
-      </Section>
-
-      <Section title="Composición de origen (aportes originales)" aside={<span className="text-xs text-ink/60">Total {kg(totalOrigin)}</span>}>
-        <table>
-          <thead>
-            <tr>
-              <th>Compra</th>
-              <th>Productor</th>
-              <th>Finca</th>
-              <th>Aporte</th>
-              <th>Estado</th>
-              <th>Humedad</th>
-              <th>Fecha</th>
-              <th>Evidencia</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.composition.map((c) => (
-              <tr key={c.purchase_code}>
-                <td>{c.purchase_code}</td>
-                <td>{c.producer}</td>
-                <td>{c.farm}</td>
-                <td>{kg(c.contributed_kg)}</td>
-                <td>{STATE_LABEL[c.coffee_state]}</td>
-                <td>{pct(c.moisture_pct)}</td>
-                <td>{when(c.purchase_date)}</td>
-                <td>{c.document_id ? <a className="text-forest underline" href={documentUrl(c.document_id)} target="_blank">Recibo</a> : "-"}</td>
-              </tr>
+        {data.family.length > 1 ? (
+          <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-hairline/70 pt-5 text-sm">
+            <span className="mr-1 text-muted">Recorrido del lote</span>
+            {data.family.map((l, i) => (
+              <span key={l.id} className="flex items-center gap-2">
+                {i > 0 ? <IconChevronRight className="h-4 w-4 text-subtle" /> : null}
+                <Link
+                  href={`/lotes/${l.code}`}
+                  className={`rounded-full px-3 py-1 ${l.code === data.lot.code ? "bg-ink text-white" : "bg-black/[0.05] hover:bg-black/[0.08]"}`}
+                >
+                  {l.code} · {STATE_LABEL[l.coffee_state]} · {kg(l.initial_weight_kg)}
+                </Link>
+              </span>
             ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-xs text-ink/60">
-          Las pérdidas y transformaciones posteriores no se atribuyen a una finca específica; los aportes originales se conservan.
-        </p>
-      </Section>
+          </div>
+        ) : null}
+      </Card>
 
-      <Section title="Línea de tiempo logística">
-        <ol className="relative ml-2 border-l border-line">
+      <Section title="Línea de tiempo">
+        <ol className="relative ml-1.5 border-l border-hairline">
           {data.events.map((e) => (
-            <li key={e.id} className="mb-4 ml-4">
-              <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 border border-forest bg-paper" />
-              <div className="text-sm font-medium">
-                {EVENT_LABEL[e.event_type] ?? e.event_type} <span className="text-ink/60">- {e.lot_code}</span>
+            <li key={e.id} className="relative mb-6 pl-6 last:mb-0">
+              <span className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full bg-ink ring-4 ring-surface" />
+              <div className="font-medium">
+                {EVENT_LABEL[e.event_type] ?? e.event_type}
+                {e.location ? <span className="font-normal text-muted"> · {e.location}</span> : null}
               </div>
-              <div className="text-xs text-ink/70">
-                {when(e.occurred_at)} | {e.location} | {e.actor} | {kg(e.quantity_kg)} {e.coffee_state ? `de ${STATE_LABEL[e.coffee_state]}` : ""}
+              <div className="mt-0.5 text-sm text-muted">
+                {when(e.occurred_at)}
+                {e.quantity_kg ? ` · ${kg(e.quantity_kg)}` : ""}
+                {e.coffee_state ? ` de ${STATE_LABEL[e.coffee_state]}` : ""}
+                {e.actor ? ` · ${e.actor}` : ""}
+                {e.lot_code && e.lot_code !== data.lot.code ? ` · ${e.lot_code}` : ""}
               </div>
               {e.event_type === "transformacion" && e.details.output_lot === e.lot_code ? (
-                <div className="mt-1 text-xs text-info">
-                  Rendimiento de transformación {String(e.details.transformation_yield_pct)} %. Reducción de {kg(String(e.details.weight_reduction_kg))} por trilla, no es pérdida logística.
+                <div className="mt-1 text-sm text-info">
+                  Rendimiento {String(e.details.transformation_yield_pct)} %. La reducción de {kg(String(e.details.weight_reduction_kg))} es por trilla, no es
+                  pérdida logística.
                 </div>
               ) : null}
               {e.evidence_document_id ? (
-                <a className="text-xs text-forest underline" href={documentUrl(e.evidence_document_id)} target="_blank">
+                <a className={`text-sm ${linkCls}`} href={documentUrl(e.evidence_document_id)} target="_blank" rel="noreferrer">
                   Ver evidencia
                 </a>
               ) : null}
@@ -109,55 +90,75 @@ export default function LotDetailPage({ params }: { params: Promise<{ code: stri
         </ol>
       </Section>
 
-      <Section title="Traslados y conciliación">
-        <table>
-          <thead>
-            <tr>
-              <th>Traslado</th>
-              <th>Tramo</th>
-              <th>Salida</th>
-              <th>Llegada</th>
-              <th>Sacos</th>
-              <th>Sellos</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
-          <tbody>
+      <Section title="De dónde viene" aside={`Total ${kg(totalOrigin)}`}>
+        <List>
+          {data.composition.map((c) => (
+            <ListRow
+              key={c.purchase_code}
+              title={c.farm}
+              subtitle={
+                <>
+                  {c.producer} · {when(c.purchase_date)}
+                  <span className="block text-xs text-subtle">
+                    {c.purchase_code} · {STATE_LABEL[c.coffee_state]}
+                    {c.moisture_pct ? ` · humedad ${pct(c.moisture_pct)}` : ""}
+                    {c.document_id ? (
+                      <>
+                        {" · "}
+                        <a className={linkCls} href={documentUrl(c.document_id)} target="_blank" rel="noreferrer">
+                          Recibo
+                        </a>
+                      </>
+                    ) : null}
+                  </span>
+                </>
+              }
+              trailing={<span className="text-base font-semibold">{kg(c.contributed_kg)}</span>}
+            />
+          ))}
+        </List>
+        <FinePrint>Las pérdidas y transformaciones posteriores no se atribuyen a una finca específica; los aportes originales se conservan.</FinePrint>
+      </Section>
+
+      <Disclosure title="Traslados" aside={`${data.shipments.length}`} defaultOpen={data.shipments.some((s) => s.status === "discrepancy")}>
+        {data.shipments.length === 0 ? (
+          <p className="text-sm text-muted">Sin traslados.</p>
+        ) : (
+          <List>
             {data.shipments.map((s) => (
-              <tr key={s.id}>
-                <td>{s.code}</td>
-                <td>
-                  {s.origin} a {s.destination}
-                  <div className="text-xs text-ink/60">{s.transporter ?? ""} {s.vehicle_plate ?? ""}</div>
-                </td>
-                <td>{kg(s.dispatched_kg)}</td>
-                <td>{kg(s.received_kg)}</td>
-                <td>
-                  {s.sacks_out ?? "-"} / {s.sacks_in ?? "-"}
-                </td>
-                <td>
-                  {s.seal_out ?? "-"} / {s.seal_in ?? "-"}
-                </td>
-                <td>
-                  <Badge tone={toneFor(s.status)}>{SHIPMENT_STATUS[s.status] ?? s.status}</Badge>
-                </td>
-              </tr>
+              <ListRow
+                key={s.id}
+                title={<Route from={s.origin ?? "-"} to={s.destination ?? "-"} />}
+                subtitle={
+                  <>
+                    Salió {kg(s.dispatched_kg)} · llegó {kg(s.received_kg)}
+                    <span className="block text-xs text-subtle">
+                      {s.code} · sacos {s.sacks_out ?? "-"}/{s.sacks_in ?? "-"} · sellos {s.seal_out ?? "-"}/{s.seal_in ?? "-"}
+                      {s.transporter ? ` · ${s.transporter}` : ""}
+                      {s.vehicle_plate ? ` ${s.vehicle_plate}` : ""}
+                    </span>
+                  </>
+                }
+                trailing={<Badge tone={toneFor(s.status)}>{SHIPMENT_STATUS[s.status] ?? s.status}</Badge>}
+              />
             ))}
-          </tbody>
-        </table>
+          </List>
+        )}
         {data.alerts.length > 0 ? (
-          <div className="mt-3 text-sm">
+          <div className="mt-4 space-y-2 border-t border-hairline/70 pt-4 text-sm">
             {data.alerts.map((a) => (
-              <div key={a.id}>
-                Alerta {a.code}: <Badge tone={toneFor(a.status)}>{ALERT_STATUS[a.status]}</Badge>{" "}
-                <Link className="text-forest underline" href="/alertas">
-                  Gestionar
+              <div key={a.id} className="flex items-center justify-between gap-3">
+                <span>
+                  Alerta {a.code} <Badge tone={toneFor(a.status)}>{ALERT_STATUS[a.status]}</Badge>
+                </span>
+                <Link className={linkCls} href={`/alertas?id=${a.id}`}>
+                  Abrir
                 </Link>
               </div>
             ))}
           </div>
         ) : null}
-      </Section>
+      </Disclosure>
     </>
   );
 }

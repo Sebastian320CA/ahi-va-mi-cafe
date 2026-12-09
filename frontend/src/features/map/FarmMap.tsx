@@ -8,7 +8,7 @@ import type { FarmProps, FeatureCollection } from "@/types/api";
 // MapLibre 6 runs its web worker from a separate module served from /public (copied on npm install).
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 
-const COLORS = { no_indications: "#2e6b3f", risk_identified: "#a3332a", insufficient_information: "#9a6a0b", none: "#5b6770" };
+const COLORS = { no_indications: "#248a3d", risk_identified: "#d70015", insufficient_information: "#b25000", none: "#86868b" };
 
 // Public OpenStreetMap raster tiles. If the browser is offline the farm layers still render on a plain background.
 const STYLE: StyleSpecification = {
@@ -22,8 +22,8 @@ const STYLE: StyleSpecification = {
     },
   },
   layers: [
-    { id: "bg", type: "background", paint: { "background-color": "#efeadf" } },
-    { id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.6, "raster-opacity": 0.85 } },
+    { id: "bg", type: "background", paint: { "background-color": "#f5f5f7" } },
+    { id: "osm", type: "raster", source: "osm", paint: { "raster-saturation": -0.8, "raster-opacity": 0.9 } },
   ],
 };
 
@@ -49,14 +49,34 @@ function flatten(fc: FeatureCollection<FarmProps>): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
+// Farm and producer names come from WhatsApp users: build the popup with text nodes, never HTML.
+function popupContent(p: Record<string, string>): HTMLElement {
+  const root = document.createElement("div");
+  const lines: [string, string][] = [
+    ["font-weight:600", p.name ?? ""],
+    ["color:#6e6e73", p.producer ?? ""],
+    ["color:#86868b", [p.vereda, p.municipality].filter(Boolean).join(", ")],
+  ];
+  for (const [style, text] of lines) {
+    if (!text) continue;
+    const el = document.createElement("div");
+    el.setAttribute("style", style);
+    el.textContent = text;
+    root.appendChild(el);
+  }
+  return root;
+}
+
 export default function FarmMap({
   farms,
   layers,
   onSelect,
+  className = "h-[55vh] min-h-[360px] lg:h-[600px]",
 }: {
   farms: FeatureCollection<FarmProps>;
   layers: GeoJSON.FeatureCollection;
   onSelect: (id: string) => void;
+  className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -67,8 +87,8 @@ export default function FarmMap({
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.on("load", () => {
       m.addSource("layers", { type: "geojson", data: layers });
-      m.addLayer({ id: "forest", type: "fill", source: "layers", filter: ["==", ["get", "layer"], "forest_2020"], paint: { "fill-color": "#3f7a4f", "fill-opacity": 0.25 } });
-      m.addLayer({ id: "loss", type: "fill", source: "layers", filter: ["==", ["get", "layer"], "forest_loss_after_2020"], paint: { "fill-color": "#a3332a", "fill-opacity": 0.45 } });
+      m.addLayer({ id: "forest", type: "fill", source: "layers", filter: ["==", ["get", "layer"], "forest_2020"], paint: { "fill-color": "#248a3d", "fill-opacity": 0.18 } });
+      m.addLayer({ id: "loss", type: "fill", source: "layers", filter: ["==", ["get", "layer"], "forest_loss_after_2020"], paint: { "fill-color": "#d70015", "fill-opacity": 0.35 } });
       m.addSource("farms", { type: "geojson", data: flatten(farms) });
       m.addLayer({ id: "plots", type: "line", source: "farms", filter: ["==", ["get", "geometry_kind"], "polygon"], paint: { "line-color": resultExpr, "line-width": 2.5 } });
       m.addLayer({
@@ -76,7 +96,7 @@ export default function FarmMap({
         type: "circle",
         source: "farms",
         filter: ["==", ["get", "geometry_kind"], "point"],
-        paint: { "circle-radius": 7, "circle-color": resultExpr, "circle-stroke-color": "#fcfbf8", "circle-stroke-width": 2 },
+        paint: { "circle-radius": 7, "circle-color": resultExpr, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
       });
       const bounds = new maplibregl.LngLatBounds();
       flatten(farms).features.forEach((f) => {
@@ -93,7 +113,7 @@ export default function FarmMap({
           onSelect(p.id);
           new maplibregl.Popup({ closeButton: false })
             .setLngLat(e.lngLat)
-            .setHTML(`<strong>${p.name}</strong><br/>${p.producer}<br/>${p.vereda ?? ""} ${p.municipality ?? ""}`)
+            .setDOMContent(popupContent(p))
             .addTo(m);
         });
         m.on("mouseenter", id, () => (m.getCanvas().style.cursor = "pointer"));
@@ -101,7 +121,11 @@ export default function FarmMap({
       }
     });
     map.current = m;
+    // Keep the canvas matched to its container (responsive layout, phone rotation, late layout).
+    const ro = new ResizeObserver(() => m.resize());
+    ro.observe(ref.current);
     return () => {
+      ro.disconnect();
       m.remove();
       map.current = null;
     };
@@ -114,5 +138,5 @@ export default function FarmMap({
     src?.setData(flatten(farms));
   }, [farms]);
 
-  return <div ref={ref} className="h-[520px] w-full rounded-sm border border-line" />;
+  return <div ref={ref} className={`w-full ${className}`} />;
 }

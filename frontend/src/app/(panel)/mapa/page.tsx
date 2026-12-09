@@ -2,13 +2,20 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { Badge, Button, ErrorBox, Loading, Notice, PageHeader, Section, toneFor } from "@/components/ui";
+import { Badge, Button, ButtonLink, Card, ErrorBox, FinePrint, List, ListRow, Loading, Notice, PageHeader, toneFor } from "@/components/ui";
 import { api } from "@/services/api";
 import { ASSESSMENT_LABEL, LOCATION_LABEL, when } from "@/services/format";
 import { useApi } from "@/services/useApi";
 import type { FarmProps, FeatureCollection } from "@/types/api";
 
-const FarmMap = dynamic(() => import("@/features/map/FarmMap"), { ssr: false, loading: () => <Loading /> });
+const FarmMap = dynamic(() => import("@/features/map/FarmMap"), { ssr: false, loading: () => <Loading label="Cargando mapa" /> });
+
+const LEGEND = [
+  { color: "bg-ok", label: "Sin indicios" },
+  { color: "bg-risk", label: "Riesgo" },
+  { color: "bg-warn", label: "Información insuficiente" },
+  { color: "bg-subtle", label: "Sin evaluar" },
+];
 
 export default function MapPage() {
   const farms = useApi<FeatureCollection<FarmProps>>("/farms");
@@ -48,111 +55,130 @@ export default function MapPage() {
   return (
     <>
       <PageHeader
-        title="Mapa de fincas"
-        subtitle="Ubicaciones, polígonos de parcela, estado de verificación y evaluación ambiental preliminar."
+        title="Mapa"
+        subtitle="Dónde está cada finca y qué dice la evaluación ambiental."
         actions={
-          <div className="flex gap-2">
-            <a className="rounded-sm border border-line bg-paper px-3 py-1.5 text-sm" href="/api/farms/export.geojson">
+          <>
+            <ButtonLink href="/api/farms/export.geojson" variant="secondary" external>
               Exportar GeoJSON
-            </a>
+            </ButtonLink>
             <Button onClick={assess} disabled={busy}>
-              {busy ? "Evaluando..." : "Ejecutar evaluación ambiental"}
+              {busy ? "Evaluando..." : "Evaluar fincas"}
             </Button>
-          </div>
+          </>
         }
       />
       {msg ? <ErrorBox message={msg} /> : null}
       {synthetic ? (
         <Notice tone="warn">
-          Las capas de bosque 2020 y de pérdida de bosque posterior al 31/12/2020 son SINTÉTICAS de demostración. Los resultados son
-          señales de apoyo, no certificaciones.
+          Las capas de bosque 2020 y de pérdida de bosque posterior al 31/12/2020 son sintéticas, de demostración. Los resultados son señales de
+          apoyo, no certificaciones.
         </Notice>
       ) : null}
       {farms.error ? <ErrorBox message={farms.error} /> : null}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div>
-          {farms.data && layers.data ? <FarmMap farms={farms.data} layers={layers.data} onSelect={setSelected} /> : <Loading />}
-          <div className="mt-2 flex flex-wrap gap-4 text-xs text-ink/70">
-            <span><span className="mr-1 inline-block h-2.5 w-2.5 bg-ok" />Sin indicios</span>
-            <span><span className="mr-1 inline-block h-2.5 w-2.5 bg-risk" />Riesgo identificado</span>
-            <span><span className="mr-1 inline-block h-2.5 w-2.5 bg-warn" />Información insuficiente</span>
-            <span><span className="mr-1 inline-block h-2.5 w-2.5 bg-[#5b6770]" />Sin evaluar</span>
-            <span><span className="mr-1 inline-block h-2.5 w-2.5 bg-[#3f7a4f]/40" />Bosque 2020 (sintético)</span>
-            <span><span className="mr-1 inline-block h-2.5 w-2.5 bg-risk/60" />Pérdida posterior (sintética)</span>
+          <div className="overflow-hidden rounded-3xl bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+            {farms.data && layers.data ? <FarmMap farms={farms.data} layers={layers.data} onSelect={setSelected} /> : <Loading label="Cargando mapa" />}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 px-1 text-xs text-muted">
+            {LEGEND.map((l) => (
+              <span key={l.label} className="flex items-center gap-1.5">
+                <span className={`h-2.5 w-2.5 rounded-full ${l.color}`} />
+                {l.label}
+              </span>
+            ))}
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-ok/30" />
+              Bosque 2020{synthetic ? " (sintético)" : ""}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-risk/40" />
+              Pérdida posterior{synthetic ? " (sintética)" : ""}
+            </span>
           </div>
         </div>
-        <div>
-          <Section title="Fincas">
-            <table>
-              <thead>
-                <tr>
-                  <th>Finca</th>
-                  <th>Ubicación</th>
-                  <th>Evaluación</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((f) => (
-                  <tr key={f.id} onClick={() => setSelected(f.id)} className={`cursor-pointer ${selected === f.id ? "bg-sand" : ""}`}>
-                    <td>
-                      <div className="font-medium">{f.name}</div>
-                      <div className="text-xs text-ink/60">{f.producer}</div>
-                    </td>
-                    <td>
-                      <Badge tone={toneFor(f.location_status)}>{LOCATION_LABEL[f.location_status]}</Badge>
-                      <div className="text-xs text-ink/60">{f.has_polygon ? "Con polígono" : "Solo punto"}</div>
-                    </td>
-                    <td>
-                      {f.assessment ? <Badge tone={toneFor(f.assessment.result)}>{ASSESSMENT_LABEL[f.assessment.result]}</Badge> : <Badge>Sin evaluar</Badge>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Section>
+
+        <div className="space-y-6">
           {current ? (
-            <Section title={`Detalle: ${current.name}`}>
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-                <dt className="text-ink/60">Productor</dt>
-                <dd>{current.producer}</dd>
-                <dt className="text-ink/60">Vereda / municipio</dt>
-                <dd>
-                  {current.vereda ?? "-"} / {current.municipality ?? "-"}
-                </dd>
-                <dt className="text-ink/60">Área declarada</dt>
+            <Card>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-2xl font-semibold tracking-tight">{current.name}</h2>
+                  <p className="text-muted">{current.producer}</p>
+                </div>
+                <button onClick={() => setSelected(null)} className="text-sm text-link">
+                  Cerrar
+                </button>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <Badge tone={toneFor(current.location_status)}>{LOCATION_LABEL[current.location_status]}</Badge>
+                {current.assessment ? <Badge tone={toneFor(current.assessment.result)}>{ASSESSMENT_LABEL[current.assessment.result]}</Badge> : <Badge>Sin evaluar</Badge>}
+              </div>
+              <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted">Vereda</dt>
+                <dd>{current.vereda ?? "-"}</dd>
+                <dt className="text-muted">Municipio</dt>
+                <dd>{current.municipality ?? "-"}</dd>
+                <dt className="text-muted">Área</dt>
                 <dd>{current.declared_area_ha ? `${current.declared_area_ha} ha` : "No declarada"}</dd>
-                <dt className="text-ink/60">Datos</dt>
+                <dt className="text-muted">Geometría</dt>
+                <dd>{current.has_polygon ? "Polígono" : "Solo punto"}</dd>
+                <dt className="text-muted">Datos</dt>
                 <dd>{current.is_synthetic ? "Sintéticos" : "Registrados por WhatsApp"}</dd>
               </dl>
               {current.location_status === "pending_verification" ? (
-                <Button variant="secondary" className="mt-3" onClick={() => review(current.id)}>
+                <Button variant="secondary" className="mt-5" onClick={() => review(current.id)}>
                   Marcar ubicación como revisada
                 </Button>
               ) : null}
               {current.assessment ? (
-                <div className="mt-4 text-sm">
+                <div className="mt-6 border-t border-hairline/70 pt-5 text-sm">
                   <div className="font-medium">Evaluación del {when(current.assessment.queried_at)}</div>
-                  <ul className="mt-1 list-disc pl-5">
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
                     {current.assessment.reasons.map((r) => (
                       <li key={r}>{r}</li>
                     ))}
                   </ul>
-                  <div className="mt-2 text-xs text-ink/60">
-                    Base: {current.assessment.geometry_basis} | Área evaluada: {current.assessment.assessed_area_ha ?? "-"} ha | Reglas {current.assessment.rule_version}
-                  </div>
-                  <div className="mt-2 text-xs text-ink/60">
-                    Fuentes:{" "}
-                    {current.assessment.sources.map((s) => `${s.layer} (${s.source}, ${s.reference_date}, ${s.resolution_m} m${s.is_synthetic ? ", sintética" : ""})`).join("; ")}
-                  </div>
-                  <ul className="mt-2 list-disc pl-5 text-xs text-ink/60">
-                    {current.assessment.limitations.map((l) => (
-                      <li key={l}>{l}</li>
-                    ))}
-                  </ul>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-link">Fuentes y limitaciones</summary>
+                    <FinePrint>
+                      Base: {current.assessment.geometry_basis} · Área evaluada: {current.assessment.assessed_area_ha ?? "-"} ha · Reglas {current.assessment.rule_version}
+                    </FinePrint>
+                    <FinePrint>
+                      {current.assessment.sources
+                        .map((s) => `${s.layer} (${s.source}, ${s.reference_date}, ${s.resolution_m} m${s.is_synthetic ? ", sintética" : ""})`)
+                        .join("; ")}
+                    </FinePrint>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-subtle">
+                      {current.assessment.limitations.map((l) => (
+                        <li key={l}>{l}</li>
+                      ))}
+                    </ul>
+                  </details>
                 </div>
               ) : null}
-            </Section>
+            </Card>
           ) : null}
+
+          <Card>
+            <h2 className="mb-2 text-xl font-semibold tracking-tight">Fincas</h2>
+            <List>
+              {list.map((f) => (
+                <ListRow
+                  key={f.id}
+                  onClick={() => setSelected(f.id)}
+                  active={selected === f.id}
+                  title={f.name}
+                  subtitle={f.producer}
+                  trailing={
+                    f.assessment ? <Badge tone={toneFor(f.assessment.result)}>{ASSESSMENT_LABEL[f.assessment.result]}</Badge> : <Badge>Sin evaluar</Badge>
+                  }
+                />
+              ))}
+            </List>
+          </Card>
         </div>
       </div>
     </>

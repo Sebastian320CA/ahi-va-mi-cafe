@@ -2,18 +2,21 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { Badge, Button, DISCLAIMER, ErrorBox, Loading, Notice, PageHeader, Section, toneFor } from "@/components/ui";
+import { Badge, Button, Card, DISCLAIMER, Disclosure, Empty, ErrorBox, FinePrint, inputCls, linkCls, List, ListRow, Loading, Notice, PageHeader, Section, Segmented, Stat, toneFor } from "@/components/ui";
 import { api, documentUrl } from "@/services/api";
 import { ALERT_STATUS, ASSESSMENT_LABEL, CASE_STATUS, EVENT_LABEL, kg, LOCATION_LABEL, STATE_LABEL, when } from "@/services/format";
 import { useApi } from "@/services/useApi";
 import type { Dossier, LotSummary } from "@/types/api";
 
+type Decision = "reviewed" | "approved_internal" | "not_approved";
+
 function DossierView({ code }: { code: string }) {
   const { data, error, reload } = useApi<Dossier>(`/due-diligence/${encodeURIComponent(code)}`);
   const [legality, setLegality] = useState("");
-  const [decision, setDecision] = useState("reviewed");
+  const [decision, setDecision] = useState<Decision>("reviewed");
   const [notes, setNotes] = useState("");
   const [msg, setMsg] = useState<{ tone: "ok" | "risk"; text: string } | null>(null);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     setLegality(data?.case.legality_evidence ?? "");
@@ -23,6 +26,7 @@ function DossierView({ code }: { code: string }) {
 
   const saveLegality = async () => {
     await api.patch(`/due-diligence/${code}`, { legality_evidence: legality });
+    setSaved(true);
     await reload();
   };
   const review = async () => {
@@ -38,172 +42,157 @@ function DossierView({ code }: { code: string }) {
 
   return (
     <>
-      <Notice tone="neutral">{DISCLAIMER}</Notice>
-      <div className="mb-5 flex flex-wrap items-center gap-3 text-sm">
-        <span>
-          Estado del expediente: <Badge tone={toneFor(data.case.status)}>{CASE_STATUS[data.case.status]}</Badge>
-        </span>
-        <span>
-          Resultado ambiental:{" "}
-          {data.risk_identified ? <Badge tone="risk">Riesgo identificado en al menos una finca</Badge> : <Badge>Sin riesgo identificado</Badge>}
-        </span>
-        <span className="text-ink/60">
-          {data.exporter} | {data.lot.product} | {kg(data.lot.initial_weight_kg)} de {STATE_LABEL[data.lot.family[0]?.coffee_state ?? ""]} | actual {data.lot.current_code}:{" "}
-          {kg(data.lot.current_weight_kg)} de {STATE_LABEL[data.lot.coffee_state]}
-        </span>
-      </div>
+      <Card className="mb-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={toneFor(data.case.status)}>{CASE_STATUS[data.case.status]}</Badge>
+          {data.risk_identified ? <Badge tone="risk">Riesgo identificado en al menos una finca</Badge> : <Badge tone="ok">Sin riesgo identificado</Badge>}
+        </div>
+        <div className="mt-6 grid grid-cols-2 gap-6 lg:grid-cols-4">
+          <Stat label="Pendientes" value={data.missing.length} tone={data.missing.length > 0 ? "warn" : "ok"} hint={data.missing.length ? "Información obligatoria" : "Nada pendiente"} />
+          <Stat label="Fincas" value={data.farms.length} />
+          <Stat label="Peso inicial" value={kg(data.lot.initial_weight_kg)} hint={STATE_LABEL[data.lot.family[0]?.coffee_state ?? ""]} />
+          <Stat label={`Actual · ${data.lot.current_code}`} value={kg(data.lot.current_weight_kg)} hint={STATE_LABEL[data.lot.coffee_state]} />
+        </div>
+        <FinePrint>
+          {data.exporter} · {data.lot.product}. {DISCLAIMER}
+        </FinePrint>
+      </Card>
 
-      <Section title="Información faltante">
-        {data.missing.length === 0 ? (
-          <p className="text-sm text-ok">No hay información obligatoria pendiente según las reglas {data.ruleset.version}.</p>
-        ) : (
-          <ul className="list-disc pl-5 text-sm">
+      {data.missing.length > 0 ? (
+        <Section title="Qué falta">
+          <ul className="space-y-3">
             {data.missing.map((m) => (
-              <li key={m.rule + m.text}>
-                <span className="font-medium">{m.rule}</span> {m.text}
+              <li key={m.rule + m.text} className="flex gap-3 text-[15px]">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                <span>
+                  {m.text} <span className="text-xs text-subtle">{m.rule}</span>
+                </span>
               </li>
             ))}
           </ul>
-        )}
-        <p className="mt-2 text-xs text-ink/60">
-          Reglas {data.ruleset.version}: {data.ruleset.status} Referencia: {data.ruleset.reference}. Fecha de corte {data.ruleset.cutoff_date}.
-        </p>
-      </Section>
+          <FinePrint>
+            Reglas {data.ruleset.version}: {data.ruleset.status} Referencia: {data.ruleset.reference}. Fecha de corte {data.ruleset.cutoff_date}.
+          </FinePrint>
+        </Section>
+      ) : null}
 
-      <Section title="Fincas de procedencia y evaluación ambiental">
-        <table>
-          <thead>
-            <tr>
-              <th>Finca</th>
-              <th>Aporte</th>
-              <th>Geolocalización</th>
-              <th>Resultado ambiental</th>
-              <th>Motivos</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.farms.map((f) => (
-              <tr key={f.id}>
-                <td>
-                  <div className="font-medium">{f.name}</div>
-                  <div className="text-xs text-ink/60">
-                    {f.producer} | {f.vereda ?? "-"}, {f.municipality ?? "-"}
-                  </div>
-                </td>
-                <td>{kg(f.contributed_kg)}</td>
-                <td>
-                  <Badge tone={toneFor(f.location_status)}>{LOCATION_LABEL[f.location_status]}</Badge>
-                  <div className="text-xs text-ink/60">
+      <Section title="Fincas de origen">
+        <List>
+          {data.farms.map((f) => (
+            <ListRow
+              key={f.id}
+              title={f.name}
+              subtitle={
+                <>
+                  {f.producer} · {f.vereda ?? "-"}, {f.municipality ?? "-"} · {kg(f.contributed_kg)}
+                  <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-subtle">
+                    <Badge tone={toneFor(f.location_status)}>{LOCATION_LABEL[f.location_status]}</Badge>
                     {f.location ? `${f.location.coordinates[1].toFixed(5)}, ${f.location.coordinates[0].toFixed(5)}` : "Sin punto"}
-                    {f.polygon ? " | con polígono" : " | sin polígono"}
-                  </div>
-                </td>
-                <td>{f.assessment ? <Badge tone={toneFor(f.assessment.result)}>{ASSESSMENT_LABEL[f.assessment.result]}</Badge> : <Badge tone="warn">Sin evaluar</Badge>}</td>
-                <td className="text-xs">{f.assessment?.reasons.join(" ") ?? "-"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Section>
-
-      <Section title="Compras y evidencias">
-        <table>
-          <thead>
-            <tr>
-              <th>Compra</th>
-              <th>Productor / finca</th>
-              <th>Peso</th>
-              <th>Fecha</th>
-              <th>Recibo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.purchases.map((p) => (
-              <tr key={p.code}>
-                <td>{p.code}</td>
-                <td>
-                  {p.producer} / {p.farm}
-                </td>
-                <td>{kg(p.net_weight_kg)}</td>
-                <td>{when(p.occurred_at)}</td>
-                <td>{p.document_id ? <a className="text-forest underline" href={documentUrl(p.document_id)} target="_blank">{p.receipt_number ?? "Ver"}</a> : "-"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-xs text-ink/60">{data.documents.length} documento(s) de evidencia con hash SHA-256 registrado.</p>
-      </Section>
-
-      <Section title="Historial logístico, alertas y transformación">
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Evento</th>
-              <th>Lote</th>
-              <th>Cantidad</th>
-              <th>Ubicación</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.events.map((e) => (
-              <tr key={e.id}>
-                <td>{when(e.occurred_at)}</td>
-                <td>{EVENT_LABEL[e.event_type]}</td>
-                <td>{e.lot_code}</td>
-                <td>
-                  {kg(e.quantity_kg)} {e.coffee_state ? STATE_LABEL[e.coffee_state] : ""}
-                </td>
-                <td>{e.location}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="mt-3 text-sm">
-          {data.alerts.map((a) => (
-            <div key={a.id}>
-              Alerta {a.code}: diferencia {kg(a.weight_diff_kg)} | <Badge tone={toneFor(a.status)}>{ALERT_STATUS[a.status]}</Badge>
-            </div>
+                    {f.polygon ? " · con polígono" : " · sin polígono"}
+                  </span>
+                  {f.assessment?.reasons.length ? <span className="mt-1 block text-xs text-subtle">{f.assessment.reasons.join(" ")}</span> : null}
+                </>
+              }
+              trailing={f.assessment ? <Badge tone={toneFor(f.assessment.result)}>{ASSESSMENT_LABEL[f.assessment.result]}</Badge> : <Badge tone="warn">Sin evaluar</Badge>}
+            />
           ))}
+        </List>
+      </Section>
+
+      <Disclosure title="Compras y recibos" aside={`${data.purchases.length}`}>
+        <List>
+          {data.purchases.map((p) => (
+            <ListRow
+              key={p.code}
+              title={`${p.producer ?? "-"} · ${p.farm}`}
+              subtitle={
+                <>
+                  {p.code} · {when(p.occurred_at)}
+                  {p.document_id ? (
+                    <>
+                      {" · "}
+                      <a className={linkCls} href={documentUrl(p.document_id)} target="_blank" rel="noreferrer">
+                        {p.receipt_number ?? "Ver recibo"}
+                      </a>
+                    </>
+                  ) : null}
+                </>
+              }
+              trailing={<span className="font-semibold">{kg(p.net_weight_kg)}</span>}
+            />
+          ))}
+        </List>
+        <FinePrint>{data.documents.length} documento(s) de evidencia con hash SHA-256 registrado.</FinePrint>
+      </Disclosure>
+
+      <Disclosure title="Historial logístico" aside={`${data.events.length} eventos`}>
+        <List>
+          {data.events.map((e) => (
+            <ListRow
+              key={e.id}
+              title={`${EVENT_LABEL[e.event_type] ?? e.event_type}${e.location ? ` · ${e.location}` : ""}`}
+              subtitle={`${when(e.occurred_at)} · ${e.lot_code ?? "-"}`}
+              trailing={
+                <span>
+                  {kg(e.quantity_kg)} <span className="block text-xs text-subtle">{e.coffee_state ? STATE_LABEL[e.coffee_state] : ""}</span>
+                </span>
+              }
+            />
+          ))}
+        </List>
+        {data.alerts.length > 0 ? (
+          <div className="mt-4 space-y-2 border-t border-hairline/70 pt-4 text-sm">
+            {data.alerts.map((a) => (
+              <div key={a.id} className="flex items-center gap-2">
+                Alerta {a.code}: diferencia {kg(a.weight_diff_kg)} <Badge tone={toneFor(a.status)}>{ALERT_STATUS[a.status]}</Badge>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </Disclosure>
+
+      <Section title="Legalidad de la producción">
+        <textarea
+          value={legality}
+          onChange={(e) => {
+            setLegality(e.target.value);
+            setSaved(false);
+          }}
+          placeholder="Describe los documentos que respaldan la legalidad de la producción (por ejemplo, soportes de tenencia o permisos)."
+          className={`${inputCls} h-28 resize-none`}
+        />
+        <div className="mt-3 flex items-center gap-3">
+          <Button variant="secondary" onClick={saveLegality}>
+            Guardar
+          </Button>
+          {saved ? <span className="text-sm text-ok">Guardado</span> : null}
         </div>
       </Section>
 
-      <Section title="Evidencia de legalidad de la producción">
-        <textarea
-          value={legality}
-          onChange={(e) => setLegality(e.target.value)}
-          placeholder="Describe los documentos que respaldan la legalidad de la producción (por ejemplo, soportes de tenencia o permisos)."
-          className="h-20 w-full rounded-sm border border-line bg-paper px-2 py-1.5 text-sm"
-        />
-        <Button variant="secondary" className="mt-2" onClick={saveLegality}>
-          Guardar evidencia
-        </Button>
-      </Section>
-
-      <Section title="Revisión autorizada">
+      <Section title="Revisión">
         {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
-        <div className="flex flex-col gap-2 md:flex-row">
-          <select value={decision} onChange={(e) => setDecision(e.target.value)} className="rounded-sm border border-line bg-paper px-2 py-1.5 text-sm">
-            <option value="reviewed">Revisado</option>
-            <option value="approved_internal">Aprobado internamente</option>
-            <option value="not_approved">No aprobado</option>
-          </select>
-          <input
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Observaciones de la revisión"
-            className="flex-1 rounded-sm border border-line bg-paper px-2 py-1.5 text-sm"
+        <div className="space-y-3">
+          <Segmented<Decision>
+            value={decision}
+            onChange={setDecision}
+            options={[
+              { value: "reviewed", label: "Revisado" },
+              { value: "approved_internal", label: "Aprobado" },
+              { value: "not_approved", label: "No aprobado" },
+            ]}
           />
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Observaciones de la revisión" className={inputCls} />
           <Button onClick={review} disabled={notes.trim().length < 5}>
             Registrar revisión
           </Button>
         </div>
-        <p className="mt-2 text-xs text-ink/60">La aprobación interna se bloquea mientras exista información obligatoria pendiente o riesgos identificados.</p>
+        <FinePrint>“Aprobado” significa aprobación interna. Se bloquea mientras exista información obligatoria pendiente o riesgos identificados.</FinePrint>
         {data.reviews.length > 0 ? (
-          <ul className="mt-3 text-sm">
+          <ul className="mt-5 space-y-2 border-t border-hairline/70 pt-5 text-sm">
             {data.reviews.map((r) => (
               <li key={r.reviewed_at}>
-                {when(r.reviewed_at)} - {CASE_STATUS[r.decision]} por {r.reviewer}: {r.notes}
+                <span className="font-medium">{CASE_STATUS[r.decision]}</span> · {r.reviewer} · {when(r.reviewed_at)}
+                <span className="block text-muted">{r.notes}</span>
               </li>
             ))}
           </ul>
@@ -224,20 +213,30 @@ function ExpedienteInner() {
   return (
     <>
       <PageHeader
-        title="Expediente de diligencia debida"
-        subtitle="Apoyo a la recopilación de evidencias del Reglamento (UE) 2023/1115. No es una declaración oficial."
+        title="Expediente"
+        subtitle="Evidencias de diligencia debida para el Reglamento (UE) 2023/1115. No es una declaración oficial."
         actions={
-          <select value={code ?? ""} onChange={(e) => setCode(e.target.value)} className="rounded-sm border border-line bg-paper px-2 py-1.5 text-sm">
-            {roots.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.code}
-              </option>
-            ))}
-          </select>
+          roots.length > 0 ? (
+            <select value={code ?? ""} onChange={(e) => setCode(e.target.value)} aria-label="Lote" className={`${inputCls} !w-auto !rounded-full !py-2 !pr-10`}>
+              {roots.map((l) => (
+                <option key={l.code} value={l.code}>
+                  Lote {l.code}
+                </option>
+              ))}
+            </select>
+          ) : null
         }
       />
       {lots.error ? <ErrorBox message={lots.error} /> : null}
-      {code ? <DossierView key={code} code={code} /> : lots.data ? <p className="text-sm text-ink/70">No hay lotes todavía.</p> : <Loading />}
+      {code ? (
+        <DossierView key={code} code={code} />
+      ) : lots.data ? (
+        <Card>
+          <Empty>No hay lotes todavía.</Empty>
+        </Card>
+      ) : (
+        <Loading />
+      )}
     </>
   );
 }

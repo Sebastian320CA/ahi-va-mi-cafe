@@ -1,14 +1,17 @@
-import "@fontsource/ibm-plex-sans/400.css";
-import "@fontsource/ibm-plex-sans/500.css";
-import "@fontsource/ibm-plex-sans/600.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title: "Ahí va mi café - Panel del exportador",
+  title: "Ahí va mi café",
   description: "Trazabilidad logística, documental y ambiental del café colombiano",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#f5f5f7",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
