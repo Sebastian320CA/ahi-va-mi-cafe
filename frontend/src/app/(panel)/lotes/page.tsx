@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { Badge, ErrorBox, Loading, PageHeader, Section, toneFor } from "@/components/ui";
+import { Badge, Card, Empty, ErrorBox, List, ListRow, Loading, PageHeader, toneFor } from "@/components/ui";
 import { EVENT_LABEL, kg, LOT_STATUS, STATE_LABEL, when } from "@/services/format";
 import { useApi } from "@/services/useApi";
 import type { LotSummary } from "@/types/api";
@@ -10,65 +9,53 @@ export default function LotsPage() {
   const { data, error, loading } = useApi<LotSummary[]>("/lots");
   return (
     <>
-      <PageHeader
-        title="Lotes"
-        subtitle="Peso inicial y actual por lote, origen consolidado y última ubicación confirmada."
-      />
+      <PageHeader title="Lotes" subtitle="Cada lote, de qué fincas viene y dónde está ahora." />
       {error ? <ErrorBox message={error} /> : null}
       {loading && !data ? <Loading /> : null}
       {data ? (
-        <Section title={`${data.length} lote(s)`}>
+        <Card>
           {data.length === 0 ? (
-            <p className="text-sm text-ink/70">Aún no hay lotes. Se crean desde WhatsApp al consolidar compras.</p>
+            <Empty>Aún no hay lotes. Se crean desde WhatsApp al consolidar compras.</Empty>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Estado del café</th>
-                  <th>Estado</th>
-                  <th>Peso inicial</th>
-                  <th>Peso actual</th>
-                  <th>Fincas</th>
-                  <th>Último evento confirmado</th>
-                  <th>Alertas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((l) => (
-                  <tr key={l.id}>
-                    <td>
-                      <Link className="font-medium text-forest underline-offset-2 hover:underline" href={`/lotes/${l.code}`}>
-                        {l.code}
-                      </Link>
-                      {l.parent_code ? <div className="text-xs text-ink/60">Derivado de {l.parent_code}</div> : null}
-                    </td>
-                    <td>{STATE_LABEL[l.coffee_state] ?? l.coffee_state}</td>
-                    <td>
-                      <Badge tone={toneFor(l.status)}>{LOT_STATUS[l.status] ?? l.status}</Badge>
-                    </td>
-                    <td>{kg(l.initial_weight_kg)}</td>
-                    <td>{kg(l.current_weight_kg)}</td>
-                    <td>
-                      {l.farms} {l.origin_complete ? <Badge tone="ok">Origen completo</Badge> : <Badge tone="warn">Origen incompleto</Badge>}
-                    </td>
-                    <td>
+            <List>
+              {data.map((l) => (
+                <ListRow
+                  key={l.id}
+                  href={`/lotes/${l.code}`}
+                  title={
+                    <span className="flex items-center gap-2">
+                      {l.code}
+                      {l.parent_code ? <span className="text-xs font-normal text-subtle">de {l.parent_code}</span> : null}
+                    </span>
+                  }
+                  subtitle={
+                    <>
+                      <span>
+                        {STATE_LABEL[l.coffee_state] ?? l.coffee_state} · {l.farms} finca{l.farms === 1 ? "" : "s"}
+                      </span>
                       {l.last_event ? (
-                        <>
-                          {EVENT_LABEL[l.last_event.type] ?? l.last_event.type} en {l.last_event.location}
-                          <div className="text-xs text-ink/60">{when(l.last_event.occurred_at)}</div>
-                        </>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td>{l.open_alerts > 0 ? <Badge tone="risk">{l.open_alerts} abierta(s)</Badge> : <Badge>Sin alertas abiertas</Badge>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        <span className="block text-xs text-subtle">
+                          {EVENT_LABEL[l.last_event.type] ?? l.last_event.type}
+                          {l.last_event.location ? ` en ${l.last_event.location}` : ""} · {when(l.last_event.occurred_at)}
+                        </span>
+                      ) : null}
+                    </>
+                  }
+                  trailing={
+                    <>
+                      <span className="text-base font-semibold">{kg(l.current_weight_kg)}</span>
+                      <span className="flex flex-wrap justify-end gap-1">
+                        {l.open_alerts > 0 ? <Badge tone="risk">{l.open_alerts} alerta{l.open_alerts === 1 ? "" : "s"}</Badge> : null}
+                        {!l.origin_complete ? <Badge tone="warn">Origen incompleto</Badge> : null}
+                        <Badge tone={toneFor(l.status)}>{LOT_STATUS[l.status] ?? l.status}</Badge>
+                      </span>
+                    </>
+                  }
+                />
+              ))}
+            </List>
           )}
-        </Section>
+        </Card>
       ) : null}
     </>
   );

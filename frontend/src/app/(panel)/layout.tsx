@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Sidebar } from "@/components/Sidebar";
+import { Nav } from "@/components/Nav";
 import { Loading } from "@/components/ui";
 import { api } from "@/services/api";
 import type { Me } from "@/types/api";
@@ -24,15 +24,15 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
 
   if (!me) {
     return (
-      <div className="p-8">
+      <div className="flex min-h-screen items-center justify-center">
         <Loading />
       </div>
     );
   }
   return (
-    <div className="flex min-h-screen">
-      <Sidebar me={me} simulator={simulator} />
-      <main className="min-w-0 flex-1 px-8 py-6">{children}</main>
+    <div className="min-h-screen">
+      <Nav me={me} simulator={simulator} />
+      <main className="mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pt-14 lg:px-8">{children}</main>
     </div>
   );
 }

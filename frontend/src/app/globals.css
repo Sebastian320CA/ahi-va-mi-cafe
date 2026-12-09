@@ -1,49 +1,54 @@
 @import "tailwindcss";
 
+/* Apple-inspired system: neutral canvas, white surfaces, one accent color, generous spacing. */
 @theme {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --color-forest: #254536;
-  --color-olive: #71805a;
-  --color-coffee: #48362c;
-  --color-sand: #f5f1e8;
-  --color-paper: #fcfbf8;
-  --color-ink: #263238;
-  --color-line: #ddd6c6;
-  --color-ok: #2e6b3f;
-  --color-warn: #9a6a0b;
-  --color-risk: #a3332a;
-  --color-info: #35607a;
-  --radius-sm: 2px;
-  --radius-md: 3px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --color-canvas: #f5f5f7;
+  --color-surface: #ffffff;
+  --color-ink: #1d1d1f;
+  --color-muted: #6e6e73;
+  --color-subtle: #86868b;
+  --color-hairline: #d2d2d7;
+  --color-accent: #0071e3;
+  --color-accent-hover: #0077ed;
+  --color-link: #0066cc;
+  --color-ok: #248a3d;
+  --color-warn: #b25000;
+  --color-risk: #d70015;
+  --color-info: #0071e3;
 }
 
 html,
 body {
-  background: var(--color-sand);
+  background: var(--color-canvas);
   color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
 }
 
-table {
-  border-collapse: collapse;
-  width: 100%;
+::selection {
+  background: rgb(0 113 227 / 0.2);
 }
-th {
-  text-align: left;
-  font-weight: 500;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #5b6770;
-  border-bottom: 1px solid var(--color-line);
-  padding: 0.5rem 0.75rem;
+
+/* Disclosure triangle replaced by our own chevron. */
+details > summary {
+  list-style: none;
 }
-td {
-  border-bottom: 1px solid #ece6d8;
-  padding: 0.55rem 0.75rem;
-  font-size: 0.875rem;
-  vertical-align: top;
+details > summary::-webkit-details-marker {
+  display: none;
 }
+details[open] .disclosure-chevron {
+  transform: rotate(90deg);
+}
+
 .maplibregl-popup-content {
-  border-radius: 2px;
+  border-radius: 14px;
+  padding: 10px 14px;
   font-family: var(--font-sans);
+  font-size: 13px;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.12);
+}
+.maplibregl-ctrl-group {
+  border-radius: 12px !important;
+  overflow: hidden;
 }
